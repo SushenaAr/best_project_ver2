@@ -2,131 +2,86 @@ package com.example.bestpractices.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.example.bestpractices.dto.*;
 import com.example.bestpractices.service.ShopService;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
-import java.time.Instant;
 import java.util.List;
 
-@RestController
-@RequestMapping("/api/v1/shop")
 @Slf4j
-@Tag(name = "Shop API", description = "Endpoints for shop operations")
+@Validated
+@RestController
+@RequiredArgsConstructor // Автоматически создает конструктор для final полей
+@RequestMapping("/api/v1/shop")
+@Tag(name = "Shop API", description = "Управление товарами и заказами")
 public class ShopController {
 
     private final ShopService shopService;
 
-    public ShopController(ShopService shopService) {
-        this.shopService = shopService;
-    }
-
     @GetMapping("/products")
-    @Operation(summary = "Get all products")
-    public ResponseEntity<ProductResponse> getAllProducts() {
-        log.info("GET /products");
-        ProductResponse response = shopService.getAllProducts();
-        return ResponseEntity.ok(response);
+    @Operation(summary = "Получить все товары")
+    public ProductResponse getAllProducts() {
+        return shopService.getAllProducts();
     }
 
     @GetMapping("/products/search")
-    @Operation(summary = "Search products by name")
-    public ResponseEntity<ProductResponse> searchProducts(@RequestParam String query) {
-        log.info("GET /products/search?query={}", query);
-        ProductResponse response = shopService.searchProducts(query);
-        return ResponseEntity.ok(response);
+    @Operation(summary = "Поиск товаров по названию")
+    public ProductResponse searchProducts(@RequestParam @NotBlank String query) {
+        return shopService.searchProducts(query);
     }
 
     @GetMapping("/products/category/{category}")
-    @Operation(summary = "Get products by category")
-    public ResponseEntity<ProductResponse> getProductsByCategory(@PathVariable String category) {
-        log.info("GET /products/category/{}", category);
-        ProductResponse response = shopService.getProductsByCategory(category);
-        return ResponseEntity.ok(response);
+    @Operation(summary = "Получить товары по категории")
+    public ProductResponse getProductsByCategory(@PathVariable String category) {
+        return shopService.getProductsByCategory(category);
     }
 
     @PostMapping("/orders")
-    @Operation(summary = "Create new order")
-    public ResponseEntity<OrderResponse> createOrder(@RequestBody OrderRequest request) {
-        log.info("POST /orders - user: {}", request.getUserEmail());
-        OrderResponse response = shopService.createOrder(request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Создать новый заказ")
+    public OrderResponse createOrder(@RequestBody @Valid OrderRequest request) {
+        log.info("Creating order for user: {}", request.getUserEmail());
+        return shopService.createOrder(request);
     }
 
     @GetMapping("/orders/{orderId}")
-    @Operation(summary = "Get order by ID")
-    public ResponseEntity<OrderResponse> getOrder(@PathVariable String orderId) {
-        log.info("GET /orders/{}", orderId);
-        OrderResponse response = shopService.getOrder(orderId);
-        return ResponseEntity.ok(response);
+    @Operation(summary = "Получить заказ по ID")
+    public OrderResponse getOrder(@PathVariable String orderId) {
+        return shopService.getOrder(orderId);
     }
 
     @GetMapping("/users/{userEmail}/orders")
-    @Operation(summary = "Get user orders")
-    public ResponseEntity<List<OrderResponse>> getUserOrders(@PathVariable String userEmail) {
-        log.info("GET /users/{}/orders", userEmail);
-        List<OrderResponse> responses = shopService.getUserOrders(userEmail);
-        return ResponseEntity.ok(responses);
+    @Operation(summary = "Получить все заказы пользователя")
+    public List<OrderResponse> getUserOrders(@PathVariable String userEmail) {
+        return shopService.getUserOrders(userEmail);
     }
 
     @GetMapping("/users/{userEmail}")
-    @Operation(summary = "Get user information")
-    public ResponseEntity<UserResponse> getUserInfo(@PathVariable String userEmail) {
-        log.info("GET /users/{}", userEmail);
-        UserResponse response = shopService.getUserInfo(userEmail);
-        return ResponseEntity.ok(response);
+    @Operation(summary = "Получить информацию о пользователе")
+    public UserResponse getUserInfo(@PathVariable String userEmail) {
+        return shopService.getUserInfo(userEmail);
     }
 
     @GetMapping("/calculate")
-    @Operation(summary = "Calculate price with discounts")
-    public ResponseEntity<PriceCalculationResponse> calculatePrice(
-            @RequestParam double price,
-            @RequestParam int quantity,
+    @Operation(summary = "Расчет стоимости с учетом скидок")
+    public PriceCalculationResponse calculatePrice(
+            @RequestParam @Min(0) double price, // В идеале использовать BigDecimal
+            @RequestParam @Min(1) int quantity,
             @RequestParam(required = false) String discountCode) {
 
-        log.debug("GET /calculate - price: {}, quantity: {}, code: {}",
-                price, quantity, discountCode);
-
-        PriceCalculationResponse response = shopService.calculatePrice(price, quantity, discountCode);
-        return ResponseEntity.ok(response);
+        return shopService.calculatePrice(price, quantity, discountCode);
     }
 
     @GetMapping("/stats")
-    @Operation(summary = "Get shop statistics")
-    public ResponseEntity<StatsResponse> getStats() {
-        log.info("GET /stats");
-        StatsResponse response = shopService.getStats();
-        return ResponseEntity.ok(response);
-    }
-
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<ErrorResponse> handleIllegalArgument(IllegalArgumentException e) {
-        log.warn("Validation error: {}", e.getMessage());
-
-        ErrorResponse error = ErrorResponse.builder()
-                .error("Validation Error")
-                .message(e.getMessage())
-                .timestamp(Instant.now())
-                .status(HttpStatus.BAD_REQUEST)
-                .build();
-
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
-    }
-
-    @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorResponse> handleGenericException(Exception e) {
-        log.error("Unexpected error", e);
-
-        ErrorResponse error = ErrorResponse.builder()
-                .error("Internal Server Error")
-                .message("An unexpected error occurred")
-                .timestamp(Instant.now())
-                .status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .build();
-
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(error);
+    @Operation(summary = "Получить статистику магазина")
+    public StatsResponse getStats() {
+        return shopService.getStats();
     }
 }
